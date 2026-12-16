@@ -80,9 +80,9 @@ def cpu_use(x):
 	while True:
 		pass
 
-def cpus_warmup():
+def cpus_warmup(cpus):
 	ps = []
-	for x in range(mp.cpu_count()):
+	for x in range(cpus):
 		p = mp.Process(target=cpu_use, args=(x,))
 		p.start()
 		ps.append(p)
@@ -142,9 +142,14 @@ def calibrate():
 
 	if DT1 <= 0:
 		raise Exception('No internal temperature difference: DT1={}'.format(DT1))
-
-	print('Warming up CPUs...')
-	procs = cpus_warmup()
+	
+	print('E1: {}'.format(E1))
+	print('DT1: {}'.format(DT1))
+		
+# --------------------------------------------------------
+	
+	print('1 x CPU @ 100% ...')
+	procs = cpus_warmup(1)
 
 	time.sleep(1)
 
@@ -176,6 +181,52 @@ def calibrate():
 
 	M = int(M * 1000)
 	B = int(B * 1000)
+	
+	print('E2: {}'.format(E2))
+	print('DT2: {}'.format(DT2))
+	print('M: {}'.format(M))
+	print('B: {}'.format(B))
+	
+# --------------------------------------------------------
+	
+	print('4 x CPU @ 100% ...')
+	procs = cpus_warmup(4)
+
+	time.sleep(1)
+
+	print('Waiting for temperature to stabilize...')
+	ok = wait_for_stable_temps()
+
+	for p in procs:
+		p.terminate()
+
+	for p in procs:
+		p.join()
+
+	if not ok:
+		raise Exception('Process timed out')
+
+	print_temps()
+
+	E2 = TAMB - TB
+	DT2 = T1 - T2
+
+	if E2 >= E1:
+		raise Exception('No temperature variation: E1={} E2={}'.format(E1, E2))
+
+	if DT2 <= DT1:
+		raise Exception('No internal temperature difference: DT1={} DT2={}'.format(DT1, DT2))
+
+	M = (E2 - E1) / (DT2 - DT1)
+	B = E1 - M * DT1
+
+	M = int(M * 1000)
+	B = int(B * 1000)
+	
+	print('E2: {}'.format(E2))
+	print('DT2: {}'.format(DT2))
+	print('M: {}'.format(M))
+	print('B: {}'.format(B))
 
 	f = open('/etc/modprobe.d/exosensepi.conf', 'w')
 	f.write('options exosensepi temp_calib_m={} temp_calib_b={}'.format(M, B))
